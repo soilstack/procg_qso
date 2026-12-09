@@ -7,7 +7,9 @@ templates, or RNG call order is a minor-version bump.
 ## Unreleased
 - POTA activation generator (`pota_activation`, `synthesize_pota`, CLI
   `procg_qso pota`): the listener is the activator working a pileup of
-  overlapping callers. Variations: partial-call queries, miscopied calls,
+  overlapping callers. The activator sends one CQ and a minimal exchange;
+  the next pileup follows each sign-off, and every hunter words his reply
+  differently. Variations: partial-call queries, miscopied calls,
   hunters who have the activator's call wrong, park to park, fills.
   Each activation also writes a `_log.txt` logbook of the contacts
   (`pota_log`).

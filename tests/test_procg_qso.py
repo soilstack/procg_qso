@@ -190,6 +190,46 @@ def test_pota_variations_can_be_switched_off():
                        for line in text.splitlines())
 
 
+@pytest.mark.parametrize("seed", range(8))
+def test_pota_activator_calls_cq_once_and_stays_terse(seed):
+    """One CQ to open, then the next pileup follows each sign-off; the
+    activator sends far less than the hunters he works."""
+    act = _pota(seed, my_qth="MA", pileup=(1, 3), opts=QUIET)
+    assert act.steps[0].txs[0].text.startswith("CQ POTA")
+    mine = [tx.text for s in act.steps for tx in s.txs if tx.who == 0]
+    assert sum(t.startswith("CQ ") for t in mine) == 1
+    assert not any("QRZ" in t or "QRL" in t for t in mine)
+    for i, step in enumerate(act.steps[:-2]):
+        tx = step.txs[0]
+        if tx.who == 0 and tx.text.endswith("E E"):     # activator signed
+            assert act.steps[i + 1].txs[0].who != 0     # a hunter is next
+    for c in act.log:                                   # report: call RST QTH BK
+        line = next(t for t in mine if t.startswith(c.call + " "))
+        assert len(line.split()) <= 5
+
+
+def test_pota_cq_again_is_opt_in():
+    act = _pota(1, pileup=1, opts=PotaOptions(p_cq=1.0, p_qrl=1.0))
+    mine = [tx.text for s in act.steps for tx in s.txs if tx.who == 0]
+    assert mine[0] == "QRL?"
+    assert sum(t.startswith("CQ ") for t in mine) == 8            # one per round
+
+
+def test_pota_hunters_word_their_replies_differently():
+    shapes = set()
+    for seed in range(6):
+        act = _pota(seed, opts=QUIET)
+        for i, step in enumerate(act.steps[:-1]):
+            tx = step.txs[0]
+            if tx.who == 0 and tx.text.endswith(" BK"):
+                reply = act.steps[i + 1].txs[0]
+                h = act.hunters[reply.who]
+                shapes.add(" ".join(
+                    "RST" if w[:1] in "12345" and len(w) == 3 else
+                    "QTH" if w == h.qth else w for w in reply.text.split()))
+    assert len(shapes) >= 25
+
+
 def test_pota_p2p_hunters_send_a_park():
     act = _pota(3, n_qsos=12, pileup=(2, 4), opts=PotaOptions(p_p2p=1.0))
     text = pota_transcript(act)

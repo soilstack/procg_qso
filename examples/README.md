@@ -64,9 +64,14 @@ To change the grid, edit the constants at the top of the script.
 ### `pota_pileups.py`
 
 Purpose: practice running a POTA activation. You are the activator: you call
-CQ POTA, several hunters answer on top of each other, you pull one call out,
-exchange reports, and take the next one. The listening skill is picking a
-callsign out of the pileup and catching the hunter's report and state.
+CQ POTA once, several hunters answer on top of each other, you pull one call
+out, exchange reports, and the next pileup starts as soon as you sign. The
+listening skill is picking a callsign out of the pileup and catching the
+hunter's report and state, however he words it.
+
+Your own sending is kept to the minimum (`K4XYZ 5NN MA BK`, `TU 73 E E`) so
+that nearly all of the listening time is hunters. There are no repeated CQs,
+no `QRZ?` and no station ID between contacts.
 
     python examples/scripts/pota_pileups.py --call W1ABC --qth MA --park US-1234
 
@@ -81,7 +86,7 @@ Without `--call`, `--qth` and `--park`, each file gets a random activator.
 | Band conditions | `channel_for_difficulty(1)` and `(3)` |
 | Files per combination | 2 (6 combinations, 12 files) |
 | Pitch | your sidetone at 600 Hz; each hunter within about 170 Hz of it |
-| Audio | mono, 11025 Hz, 64 kbps MP3, roughly 10-17 minutes per file |
+| Audio | mono, 11025 Hz, 64 kbps MP3, roughly 9-12 minutes per file |
 
 What you hear is the activator's side: your own sending is a steady, clean
 sidetone, while each hunter has his own pitch, speed, strength (spread over
@@ -99,13 +104,24 @@ script (set one to 0 to switch it off):
 | `p_p2p` | 0.12 | An arriving hunter is another activator. He calls `K4XYZ P2P` or just `P2P P2P`, and gives his park in the exchange. |
 | `p_fill` | 0.12, doubled for weak stations | You ask for a repeat: `QTH?`, `RST?`, `PARK?` or `AGN?`. |
 
-The exchange wording also varies: each activation picks a habitual report
-(`K4XYZ GM UR 5NN 5NN MA BK`, `K4XYZ TU UR 5NN MA BK`, ...) and closing
-(`BK TU 73 E E`, `TU 73 DE W1ABC QRZ?`, ...) and drifts from it now and then;
-every hunter words his reply his own way. Other behaviour: hunters who are
-not picked keep calling in later rounds and occasionally give up; some send
-their call twice; DX hunters have no state to send; when the frequency goes
-quiet you call CQ again; the file ends with you going QRT.
+Every hunter words his reply his own way. It is put together from an opener
+(none, `TU`, `R R`, `BK`, `QSL`, `CFM`, `FB`, `GM`, `R GM OM`, ...), the
+report (`5NN`, `5NN 5NN`, `UR 5NN`, `UR RST 5NN`), his state (`OH`, `OH OH`,
+`QTH OH`; sometimes before the report) and a handoff (`BK`, `K`, `73`,
+`TU 73`, `73 E E`, `72`, `TU FER POTA 73`, `TNX FER ACTIVATION 73`,
+`DE K4XYZ K`, or nothing). A few send both calls first
+(`W1ABC DE K4XYZ ...`) or add `OP`/`NAME`.
+
+Your side is one habitual report per activation (`K4XYZ 5NN MA BK`,
+`K4XYZ UR 5NN MA BK`, `K4XYZ GM 5NN MA BK` or `K4XYZ TU 5NN MA BK`) and one
+habitual closing (`TU 73 E E`, `TU E E`, `73 E E`, `R TU E E`), with an
+occasional drift. Other behaviour: hunters who are not picked keep calling in
+later rounds and occasionally give up; some send their call twice; DX hunters
+have no state to send; the file ends with one short QRT line.
+
+Two more options are off by default because they only add activator sending:
+`p_qrl` (open with `QRL?`) and `p_cq` (call CQ again when nobody is left
+waiting, instead of fresh hunters calling straight away).
 
 ## What a generated file contains
 
@@ -158,17 +174,21 @@ In a POTA transcript `[0]` is you, the activator, and `[1]` is a single hunter
 transmitting alone. A `[P]` line is a pileup: several stations sending at the
 same time, listed in the order they start, separated by ` | `.
 
-    [0] CQ POTA DE W1ABC W1ABC K
+    [0] CQ POTA DE W1ABC K
     [P] K4XYZ | N5AB N5AB | VE3QQ | W0AVL P2P
     [0] N5?
     [1] N5AB N5AB
-    [0] N5AB GM UR 5NN 5NN MA BK
-    [1] BK TU UR 55N 55N TX TX BK
-    [0] BK TU 73 E E
+    [0] N5AB 5NN MA BK
+    [1] R GM OM UR 55N 55N QTH TX 73
+    [0] TU 73 E E
     [1] E E
     [P] VE3QQ | W0AVL P2P | K4XYZ
+    [0] VE3QQ 5NN MA BK
+    [1] CFM 579 ON TU FER POTA 73
+    [0] TU 73 E E
+    [P] W0AVL P2P | K4XYZ | AA2LT
     ...
-    [0] TU ALL = QRT QRT DE W1ABC 73 E E
+    [0] QRT DE W1ABC 73 E E
 
 Park references are sent without the hyphen (`US-1234` is keyed `US1234`).
 

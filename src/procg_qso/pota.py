@@ -1,9 +1,11 @@
 """procg_qso.pota — a POTA activation with a pileup, heard from the activator's chair.
 
-The activator (station 0, "me") calls CQ POTA, several hunters answer at once,
-the activator works one of them, and the cycle repeats. Unlike the two-station
-QSO generators, transmissions here can overlap, so this module has its own
-script type (``PotaActivation``) and renderer (``synthesize_pota``).
+The activator (station 0, "me") calls CQ POTA once, several hunters answer at
+once, the activator works one of them, and the next pileup starts as soon as
+he signs. The activator's own sending is kept terse on purpose: the practice
+is in copying the hunters. Unlike the two-station QSO generators,
+transmissions here can overlap, so this module has its own script type
+(``PotaActivation``) and renderer (``synthesize_pota``).
 
     act = pota_activation(random.Random(7), my_call="W1ABC", my_qth="MA",
                           my_park="US-1234", n_qsos=10, pileup=(2, 4))
@@ -163,8 +165,9 @@ class PotaOptions:
     p_calls_twice: float = 0.3    # hunter sends his call twice in the pileup
     p_give_up: float = 0.08       # per round: an unworked hunter leaves
     p_lid: float = 0.12           # a non-matching station answers a partial
-    p_qrl: float = 0.5            # activation opens with QRL?
-    p_unanswered_cq: float = 0.3  # a CQ gets no reply and is repeated
+    p_qrl: float = 0.0            # activation opens with QRL?
+    p_cq: float = 0.0             # activator calls CQ again when nobody is left
+                                  # waiting (0 = fresh hunters just call)
     dx_fraction: float = 0.12     # share of hunters outside US/Canada
 
 
@@ -267,7 +270,7 @@ def pota_activation(rng: random.Random, activator: Station | None = None,
     my_cut = rng.random() < 0.8                    # activator sends 5NN, not 599
     honest_rst = rng.random() < 0.6                # else everyone gets 5NN
     report_style = rng.randrange(4)
-    close_style = rng.randrange(5)
+    close_style = rng.randrange(4)
 
     def me(text):
         steps.append(Step([Tx(0, text)]))
@@ -276,10 +279,7 @@ def pota_activation(rng: random.Random, activator: Station | None = None,
         steps.append(Step([Tx(h.id, text, rng.uniform(0.0, 0.4))]))
 
     def cq():
-        me(rng.choice([f"CQ POTA DE {my} {my} K",
-                       f"CQ CQ POTA DE {my} {my} K",
-                       f"CQ POTA CQ POTA DE {my} K",
-                       f"CQ POTA DE {my} K"]))
+        me(rng.choice([f"CQ POTA DE {my} K", f"CQ POTA {my} K"]))
 
     def new_hunter() -> Hunter:
         taken = {my} | {h.call for h in act.hunters.values()}
@@ -329,63 +329,68 @@ def pota_activation(rng: random.Random, activator: Station | None = None,
         return rst.replace('9', 'N') if h.cut else rst
 
     def report(call, rst):
+        """The activator's exchange: call, one RST, state. Nothing else."""
         style = report_style if rng.random() < 0.8 else rng.randrange(4)
         return [
-            _join(call, greet, "UR", rst, rst, qth, "BK"),
-            _join(call, "TU UR", rst, qth, "BK"),
-            _join(call, rst, rst, qth, "BK"),
-            _join(call, greet, "TU FER CALL UR", rst, rst, qth, qth, "BK"),
+            _join(call, rst, qth, "BK"),
+            _join(call, "UR", rst, qth, "BK"),
+            _join(call, greet, rst, qth, "BK"),
+            _join(call, "TU", rst, qth, "BK"),
         ][style]
 
-    def reply_body(h: Hunter, rst) -> str:
-        """The hunter's exchange, without the trailing BK."""
+    def reply_body(h: Hunter, rst, formal_ok=True) -> str:
+        """The hunter's exchange, without the handoff. Every hunter words it
+        his own way: an opener, the report, his location, in either order."""
         loc = h.qth or rng.choice(['', '', 'DX'])
         heard['qth'] = loc or heard.get('qth', '')
-        loc2 = _join(loc, loc)
-        body = rng.choice([
-            _join("BK TU UR", rst, rst, loc2),
-            _join("R R", greet, "UR", rst, loc),
-            _join(greet, "TU UR", rst, loc2),
-            _join("TU", rst, rst, loc),
-            _join("BK QSL UR", rst, loc),
-        ])
+        opener = rng.choice(['', '', 'TU', 'TU', 'R', 'R R', 'BK', 'BK TU',
+                             'QSL', 'R TU', 'CFM', 'FB', greet, f"{greet} TU",
+                             f"TU {greet}", f"R {greet} OM"])
+        rst_part = rng.choice([rst, rst, f"{rst} {rst}", f"UR {rst}",
+                               f"UR {rst} {rst}", f"UR RST {rst}"])
+        loc_part = rng.choice([loc, loc, f"{loc} {loc}", f"QTH {loc}"]) if loc else ''
+        if loc and rng.random() < 0.15:             # state first, then report
+            body = _join(opener, loc_part, rst_part)
+        else:
+            body = _join(opener, rst_part, loc_part)
+        if formal_ok and rng.random() < 0.06:       # formal: both calls up front
+            body = _join(my, "DE", h.call, body)
         if rng.random() < 0.08:
             name = rng.choice(NAMES)
             heard['op'] = name
-            body = _join(body, "OP", name)
+            body = _join(body, rng.choice(["OP", "NAME"]), name)
         if h.park:
             body = _join(body, rng.choice([f"P2P {h.park} {h.park}",
                                            f"MY PARK {h.park} {h.park}",
                                            f"{h.park} {h.park}"]))
         return body
 
-    def close(h: Hunter, short=False, last=False):
+    def handoff(h: Hunter) -> str:
+        """How the hunter ends his exchange."""
+        return rng.choice(["BK", "BK", "BK", "BK", "K", "73", "73 BK", "TU 73",
+                           "73 E E", "TU", "", "TU FER POTA 73",
+                           "TNX FER ACTIVATION 73", "72", f"DE {h.call} K"])
+
+    def close(h: Hunter, short=False):
         if h.park:
-            options = ["BK TU FER P2P 73 E E", "TU P2P 73 E E"]
+            options = ["TU P2P 73 E E", "TU P2P E E"]
             if park:
-                options.append(f"R R TU P2P = MY PARK {park} {park} = 73 E E")
+                options += [f"TU P2P {park} {park} 73 E E"] * 2
             text = rng.choice(options)
         elif short:
-            text = rng.choice(["TU 73 E E", "R R 73 E E"])
+            text = rng.choice(["TU 73 E E", "TU E E"])
         else:
-            style = close_style if rng.random() < 0.75 else rng.randrange(5)
-            if last and style in (2, 4):            # no QRZ? right before QRT
-                style = 0
-            text = ["BK TU 73 E E",
-                    _join("TU", h.qth, "73 E E"),
-                    f"TU 73 DE {my} QRZ?",
-                    "TU E E",
-                    f"BK TU 73 DE {my} POTA"][style]
+            style = close_style if rng.random() < 0.75 else rng.randrange(4)
+            text = ["TU 73 E E", "TU E E", "73 E E", "R TU E E"][style]
+        signed = steps[-1].txs[0].text.endswith("E E")   # he already dit-ditted
         me(text)
-        if text.endswith("E E") and rng.random() < opts.p_dit_dit:
-            him(h, rng.choice(["E E", "E E", "73 E E", "TU E E"]))
+        if not signed and rng.random() < opts.p_dit_dit:
+            him(h, rng.choice(["E E", "E E", "E E", "73 E E"]))
 
-    # ---- opening
+    # ---- opening: one short CQ, then straight into the pileup
     if rng.random() < opts.p_qrl:
         me("QRL?")
     cq()
-    if rng.random() < opts.p_unanswered_cq:
-        cq()
 
     waiting = []                                    # hunters still trying
     heard = {}                                      # what the hunter sent, per QSO
@@ -395,10 +400,8 @@ def pota_activation(rng: random.Random, activator: Station | None = None,
         target_n = rng.randint(lo, hi)
         while len(waiting) < target_n:
             waiting.append(new_hunter())
-        if q and nobody_left:                       # frequency went quiet
-            cq()
-            if rng.random() < opts.p_unanswered_cq:
-                cq()
+        if q and nobody_left and rng.random() < opts.p_cq:
+            cq()                                    # frequency went quiet
 
         # ---- the pileup
         callers = list(waiting)
@@ -445,9 +448,9 @@ def pota_activation(rng: random.Random, activator: Station | None = None,
             notes.append(f"first sent as {sent}, corrected")
             him(target, rng.choice([f"{call} {call}", f"DE {call} {call}",
                                     f"{call} {call} BK"]))
-            me(rng.choice([_join(call, "SRI UR", rst_out, rst_out, qth, "BK"),
-                           _join("R R", call, greet, "UR", rst_out, qth, "BK"),
-                           _join(call, "QSL UR", rst_out, qth, "BK")]))
+            me(rng.choice([_join(call, "SRI", rst_out, qth, "BK"),
+                           _join("R R", call, rst_out, qth, "BK"),
+                           _join(call, "QSL", rst_out, qth, "BK")]))
 
         # ---- the hunter's exchange
         rst_in = rst_from(target)
@@ -462,25 +465,23 @@ def pota_activation(rng: random.Random, activator: Station | None = None,
             notes.append(f"he had my call as {wrong}")
             him(target, _join(wrong, "DE", call, "TU UR", rst_in, rst_in,
                               target.qth, "BK"))
-            me(rng.choice([f"R R TU = MY CALL {my} {my} BK",
-                           f"TU = DE {my} {my} BK",
-                           f"R R = CALL IS {my} {my} BK"]))
+            me(rng.choice([f"DE {my} {my} BK", f"CALL {my} {my} BK",
+                           f"{my} {my} BK"]))
             him(target, rng.choice([f"R R {my} SRI TU 73 E E",
                                     f"QSL {my} TU 73",
                                     f"R {my} {my} TU 73 E E"]))
-            close(target, short=True, last=q == n_qsos - 1)
+            close(target, short=True)
         elif confusion == 'ask':                    # hunter asks for my call
             notes.append("he asked for my call")
-            him(target, _join(reply_body(target, rst_in),
+            him(target, _join(reply_body(target, rst_in, formal_ok=False),
                               rng.choice(["= UR CALL? BK", "= CALL? BK",
                                           "= PSE UR CALL AGN BK"])))
-            me(rng.choice([f"DE {my} {my} BK", f"{my} {my} BK",
-                           f"R R DE {my} {my} K"]))
+            me(rng.choice([f"DE {my} {my} BK", f"{my} {my} BK"]))
             him(target, rng.choice(["R R TU 73 E E", f"QSL {my} TU 73",
                                     "R TU 73"]))
-            close(target, short=True, last=q == n_qsos - 1)
+            close(target, short=True)
         else:
-            him(target, _join(reply_body(target, rst_in), "BK"))
+            him(target, _join(reply_body(target, rst_in), handoff(target)))
             weak = target.station.amplitude < 0.4
             if rng.random() < opts.p_fill * (2.0 if weak else 1.0):
                 kinds = ['rst', 'agn']
@@ -506,7 +507,7 @@ def pota_activation(rng: random.Random, activator: Station | None = None,
                 else:
                     me(rng.choice(["AGN?", "PSE AGN", "SRI QSB AGN?"]))
                     him(target, _join(reply_body(target, rst_in), "BK"))
-            close(target, last=q == n_qsos - 1)
+            close(target)
 
         waiting.remove(target)
         if heard.get('op'):
@@ -515,9 +516,7 @@ def pota_activation(rng: random.Random, activator: Station | None = None,
                                qth=heard.get('qth', ''), park=target.park,
                                notes=notes))
 
-    me(rng.choice([f"TU ALL = QRT QRT DE {my} 73 E E",
-                   f"QRT QRT DE {my} TU 73 E E",
-                   f"TNX ALL 73 DE {my} QRT E E"]))
+    me(rng.choice([f"QRT DE {my} 73 E E", f"TU QRT DE {my} E E"]))
     return act
 
 

@@ -1,8 +1,8 @@
 """POTA activator practice: work a pileup, at three pileup sizes.
 
-You are the activator. Each file is one activation: you call CQ POTA, several
-hunters answer at once, you work one, and the cycle repeats for N_QSOS
-contacts. Renders EXAMPLES files for every combination of pileup size
+You are the activator. Each file is one activation: you call CQ POTA once,
+several hunters answer at once, you work one with a minimal exchange, and the
+next pileup starts as soon as you sign, for N_QSOS contacts. Renders EXAMPLES files for every combination of pileup size
 (1-2, 2-4, 4-6 callers) and band conditions (1, 3): 3 x 2 x 2 = 12 files.
 See examples/README.md for what the files contain and how to read them.
 
