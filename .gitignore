@@ -4,5 +4,7 @@ dist/
 build/
 .pytest_cache/
 procg_qso_out/
+# local practice batches written by examples/scripts/ (kept on this machine only)
+batch_*/
 .ipynb_checkpoints/
 *.wav

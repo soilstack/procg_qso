@@ -30,7 +30,8 @@ ground-truth transcripts, for head-copy training and decoder datasets.
     procg_qso qso --style contest --wpm 32 --difficulty 7
 
 Every output file gets a matching `.txt` transcript. See `docs/primer.md`
-for the design and training-workflow guide.
+for the design and training-workflow guide, and `examples/README.md` for
+sample output and runnable batch-generation scripts.
 
 ## Library use
 
