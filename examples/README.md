@@ -33,6 +33,7 @@ callsigns, names, QTHs and conversation.
 | Script | What it generates |
 |---|---|
 | `scripts/farnsworth_grid_27wpm.py` | 75 wordy ragchews: 27 wpm characters x Farnsworth 14, 15, 16, 17, 18 wpm x conditions 1, 2, 3, five files per combination. About 13 hours of audio, 360 MB. |
+| `scripts/pota_pileups.py` | 12 POTA activations with you as the activator: pileups of 1-2, 2-4 and 4-6 callers x conditions 1, 3, two files per combination, 10 contacts each. About 2.5 hours of audio, 70 MB. |
 
 ### `farnsworth_grid_27wpm.py`
 
@@ -59,6 +60,52 @@ What the three condition levels mean here:
 | 3 | 21 dB | slow, shallow (depth 0.27) | none |
 
 To change the grid, edit the constants at the top of the script.
+
+### `pota_pileups.py`
+
+Purpose: practice running a POTA activation. You are the activator: you call
+CQ POTA, several hunters answer on top of each other, you pull one call out,
+exchange reports, and take the next one. The listening skill is picking a
+callsign out of the pileup and catching the hunter's report and state.
+
+    python examples/scripts/pota_pileups.py --call W1ABC --qth MA --park US-1234
+
+Without `--call`, `--qth` and `--park`, each file gets a random activator.
+
+| Setting | Value |
+|---|---|
+| Content | `pota_activation`, 10 contacts per file |
+| Your speed | 27 wpm characters, 16 wpm effective (Farnsworth) |
+| Hunters' speed | each draws 22-27 wpm characters; all share 16 wpm effective |
+| Pileup size | 1-2, 2-4 or 4-6 stations calling per round |
+| Band conditions | `channel_for_difficulty(1)` and `(3)` |
+| Files per combination | 2 (6 combinations, 12 files) |
+| Pitch | your sidetone at 600 Hz; each hunter within about 170 Hz of it |
+| Audio | mono, 11025 Hz, 64 kbps MP3, roughly 10-17 minutes per file |
+
+What you hear is the activator's side: your own sending is a steady, clean
+sidetone, while each hunter has his own pitch, speed, strength (spread over
+14 dB), fist and independent fading. The conditions level sets the noise
+against a full-strength hunter.
+
+Variations, each with its own probability in `OPTIONS` at the top of the
+script (set one to 0 to switch it off):
+
+| Option | Default | What happens |
+|---|---|---|
+| `p_partial` | 0.25 per extra caller | You only catch part of a call and send `K4?`, `XYZ?` or `AGN?`; the matching station (and sometimes one that should have stood by) calls again. |
+| `p_miscopy` | 0.12 | You send the hunter's call with one wrong character; he repeats his call and you resend it correctly. |
+| `p_mycall` | 0.08 | The hunter has your call wrong (`W1ABD DE K4XYZ ...`) or asks for it (`CALL?`); you repeat your call. |
+| `p_p2p` | 0.12 | An arriving hunter is another activator. He calls `K4XYZ P2P` or just `P2P P2P`, and gives his park in the exchange. |
+| `p_fill` | 0.12, doubled for weak stations | You ask for a repeat: `QTH?`, `RST?`, `PARK?` or `AGN?`. |
+
+The exchange wording also varies: each activation picks a habitual report
+(`K4XYZ GM UR 5NN 5NN MA BK`, `K4XYZ TU UR 5NN MA BK`, ...) and closing
+(`BK TU 73 E E`, `TU 73 DE W1ABC QRZ?`, ...) and drifts from it now and then;
+every hunter words his reply his own way. Other behaviour: hunters who are
+not picked keep calling in later rounds and occasionally give up; some send
+their call twice; DX hunters have no state to send; when the frequency goes
+quiet you call CQ again; the file ends with you going QRT.
 
 ## What a generated file contains
 
@@ -102,6 +149,50 @@ that called CQ, `[1]` is the station that answered.
 - With `corpus_tail=N`, the last N lines are full plain-English sentences sent
   by station 0 after the QSO ends, for straight text copy.
 - Full callsigns are sent only on the opening exchange and the sign-off.
+
+### POTA files
+
+    pota_<char wpm>_<Farnsworth wpm>_p<min>-<max callers>_<conditions>_<seed>.mp3
+
+In a POTA transcript `[0]` is you, the activator, and `[1]` is a single hunter
+transmitting alone. A `[P]` line is a pileup: several stations sending at the
+same time, listed in the order they start, separated by ` | `.
+
+    [0] CQ POTA DE W1ABC W1ABC K
+    [P] K4XYZ | N5AB N5AB | VE3QQ | W0AVL P2P
+    [0] N5?
+    [1] N5AB N5AB
+    [0] N5AB GM UR 5NN 5NN MA BK
+    [1] BK TU UR 55N 55N TX TX BK
+    [0] BK TU 73 E E
+    [1] E E
+    [P] VE3QQ | W0AVL P2P | K4XYZ
+    ...
+    [0] TU ALL = QRT QRT DE W1ABC 73 E E
+
+Park references are sent without the hyphen (`US-1234` is keyed `US1234`).
+
+Each POTA file also gets a logbook, `<same name>_log.txt`: one row per
+completed contact, for checking whether you caught each call, report and
+state. Keep your own log while listening, then compare.
+
+    POTA log   W1ABC   MA   park US1234   7 contacts
+
+     #  CALL    SENT  RCVD  QTH  P2P PARK  NOTES
+     1  W4QS    5NN   44N   KY   -
+     2  W0AVL   5NN   5NN   CO   -         asked for the call again; first sent as W0AVD, corrected
+     3  K8GG    55N   229   OH   -         he had my call as W1ABK
+     4  I7VJT   5NN   5NN   -    IT9719    asked for the call again
+     5  OH5KH   5NN   5NN   DX   -         op Somchai
+
+- `SENT` is the report you gave, `RCVD` is the report the hunter gave you,
+  both exactly as keyed (`5NN` or `599`).
+- `QTH` is the state or province the hunter sent; `DX` if he sent that, `-`
+  if he sent none.
+- `P2P PARK` is the hunter's park for park-to-park contacts.
+- `NOTES` says what went wrong along the way, so you can tell a contact that
+  needed a repeat from one that went straight through. The logged call is
+  always the correct one.
 
 ## Adding a script
 

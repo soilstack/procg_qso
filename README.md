@@ -12,6 +12,9 @@ ground-truth transcripts, for head-copy training and decoder datasets.
 - One difficulty knob (0-10) or per-impairment overrides
 - Ragchew (minimal or wordy, with repeat-request repair exchanges) and
   contest exchange generators; weighted real-prefix callsigns
+- POTA activations heard from the activator's chair: overlapping pileup
+  callers with their own pitch, speed and strength, partial-call queries,
+  miscopied calls, park-to-park hunters and fills
 - WAV or MP3 output (MP3 needs `lame` or `ffmpeg` on PATH)
 
 ## Install
@@ -29,7 +32,12 @@ ground-truth transcripts, for head-copy training and decoder datasets.
     # contest practice under rough conditions
     procg_qso qso --style contest --wpm 32 --difficulty 7
 
-Every output file gets a matching `.txt` transcript. See `docs/primer.md`
+    # you activate a park and work 10 hunters out of a 2-5 station pileup
+    procg_qso pota --call W1ABC --qth MA --park US-1234 --pileup 2-5 \
+        --wpm 25 --farnsworth 16 --hunter-wpm 20-26 --difficulty 3
+
+Every output file gets a matching `.txt` transcript, and POTA activations
+also get a `_log.txt` logbook of the contacts. See `docs/primer.md`
 for the design and training-workflow guide, and `examples/README.md` for
 sample output and runnable batch-generation scripts.
 

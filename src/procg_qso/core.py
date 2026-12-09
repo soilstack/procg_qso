@@ -116,6 +116,25 @@ def render_station(text: str, st: Station, fs: int, rng: random.Random) -> np.nd
 def _pad_to(x: np.ndarray, n: int) -> np.ndarray:
     return np.pad(x, (0, n - x.size)) if x.size < n else x[:n]
 
+def qsb_gain(n: int, fs: int, bw_hz: float, depth: float,
+             rng_np: np.random.Generator):
+    """Rayleigh fading gain for ``n`` samples, at block rate.
+
+    Returns ``(block, gain)``: ``gain[i]`` applies at sample ``i * block``.
+    Requires bw_hz > 0.
+    """
+    block = max(1, int(fs * 0.02))                 # gain updates every ~20 ms
+    blk_rate = fs / block
+    nblk = n // block + 2
+    warm = int(4 * blk_rate / bw_hz)               # discard filter settling
+    g = (rng_np.normal(size=nblk + warm)
+         + 1j * rng_np.normal(size=nblk + warm))
+    sos = butter(3, min(0.45 * blk_rate, bw_hz), btype='low',
+                 fs=blk_rate, output='sos')
+    env = np.abs(sosfilt(sos, g))[warm:]
+    env /= np.mean(env) + 1e-12                    # mean gain ~= 1
+    return block, env * depth + (1.0 - depth)
+
 def apply_qsb(sig: np.ndarray, fs: int, bw_hz: float, depth: float,
               rng_np: np.random.Generator) -> np.ndarray:
     """Rayleigh flat fading (Morse Runner's QSB model).
@@ -126,19 +145,9 @@ def apply_qsb(sig: np.ndarray, fs: int, bw_hz: float, depth: float,
     """
     if bw_hz <= 0 or depth <= 0:
         return sig
-    block = max(1, int(fs * 0.02))                 # gain updates every ~20 ms
-    blk_rate = fs / block
-    nblk = sig.size // block + 2
-    warm = int(4 * blk_rate / bw_hz)               # discard filter settling
-    g = (rng_np.normal(size=nblk + warm)
-         + 1j * rng_np.normal(size=nblk + warm))
-    sos = butter(3, min(0.45 * blk_rate, bw_hz), btype='low',
-                 fs=blk_rate, output='sos')
-    env = np.abs(sosfilt(sos, g))[warm:]
-    env /= np.mean(env) + 1e-12                    # mean gain ~= 1
-    gain = env * depth + (1.0 - depth)
+    block, gain = qsb_gain(sig.size, fs, bw_hz, depth, rng_np)
     return sig * np.interp(np.arange(sig.size),
-                           np.arange(nblk) * block, gain)
+                           np.arange(gain.size) * block, gain)
 
 def add_qrn(sig: np.ndarray, ch: Channel, rng: random.Random,
             rng_np: np.random.Generator) -> np.ndarray:
